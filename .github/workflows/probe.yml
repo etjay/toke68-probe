@@ -1,22 +1,17 @@
 name: probe
-on: [workflow_dispatch, push]
+on: [workflow_dispatch]
 jobs:
   probe:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: fetch challenge
+      - name: probes
         run: |
-          set -x
-          URL="http://dex.ink/.well-known/acme-challenge/QO5qYwMbDGY8IU_N4vhe3FCWZ5uoFAtsqfDrjyHxDnk"
-          echo "--- root ---"
-          curl -s -m 20 -w '\nHTTP=%{http_code} time=%{time_total} ip=%{remote_ip}\n' http://dex.ink/ | head -c 2000
-          echo "--- challenge ---"
-          OUT=$(curl -s -m 20 -w '\nHTTP=%{http_code} time=%{time_total} ip=%{remote_ip}' "$URL")
-          echo "$OUT"
-          echo "B64=$(printf '%s' "$OUT" | head -1 | base64 -w0)"
-          echo "--- self keyauth expected ---"
-          echo "QO5qYwMbDGY8IU_N4vhe3FCWZ5uoFAtsqfDrjyHxDnk.t6agdSroAB1Rl8mJzBG3lW0y2dcqCt3XNNWWkmOQh_U"
-      - name: fetch healthz
-        run: |
-          curl -sk -m 20 -w '\nHTTP=%{http_code} time=%{time_total}\n' https://dex.ink:11901/healthz | head -c 500
+          for P in 80 443 11901; do
+            echo "=== port $P ==="
+            timeout 10 bash -c "echo > /dev/tcp/114.254.170.11/$P" 2>&1 && echo "TCP OPEN" || echo "TCP CLOSED/TIMEOUT ($?)"
+          done
+          echo "=== http 80 ==="
+          curl -s -m 15 -w '\nHTTP=%{http_code} time=%{time_total}\n' http://dex.ink/ | head -c 800
+          echo "=== https 11901 healthz ==="
+          curl -sk -m 15 -w '\nHTTP=%{http_code} time=%{time_total}\n' https://dex.ink:11901/healthz | head -c 400
