@@ -1,17 +1,20 @@
-name: probe
+name: public-probe
 on: [workflow_dispatch]
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     steps:
-      - name: probes
+      - name: Probe
+        shell: bash
         run: |
-          for P in 80 443 11901; do
-            echo "=== port $P ==="
-            timeout 10 bash -c "echo > /dev/tcp/114.254.170.11/$P" 2>&1 && echo "TCP OPEN" || echo "TCP CLOSED/TIMEOUT ($?)"
-          done
-          echo "=== http 80 ==="
-          curl -s -m 15 -w '\nHTTP=%{http_code} time=%{time_total}\n' http://dex.ink/ | head -c 800
-          echo "=== https 11901 healthz ==="
-          curl -sk -m 15 -w '\nHTTP=%{http_code} time=%{time_total}\n' https://dex.ink:11901/healthz | head -c 400
+          set +e
+          echo "== TCP port 80 =="
+          timeout 10 bash -c 'echo > /dev/tcp/dex.ink/80' && echo "PORT80=OPEN" || echo "PORT80=closed/timeout"
+          echo "== HTTP GET / =="
+          curl -s -o /tmp/p1 -w "http://dex.ink/ -> HTTP=%{http_code} time=%{time_total}s\n" --max-time 15 http://dex.ink/
+          echo -n "    BODY: "; head -c 300 /tmp/p1; echo
+          echo "== HTTP GET challenge selftest =="
+          curl -s -o /tmp/p2 -w "challenge-selftest -> HTTP=%{http_code} time=%{time_total}s\n" --max-time 15 http://dex.ink/.well-known/acme-challenge/selftest
+          echo -n "    BODY: "; cat /tmp/p2; echo
+          echo "== TCP 11901 sanity =="
+          timeout 10 bash -c 'echo > /dev/tcp/dex.ink/11901' && echo "PORT11901=OPEN" || echo "PORT11901=closed"
